@@ -310,8 +310,6 @@ class NousAgent:
                 f"http://{os.getenv('CHROMA_HOST', '127.0.0.1')}"
                 f":{os.getenv('CHROMA_PORT', '8000')}/api/v1/heartbeat"
             ),
-            "whisper": f"{os.getenv('WHISPER_HOST', 'http://127.0.0.1:8001')}/health",
-            "piper": f"{os.getenv('PIPER_HOST', 'http://127.0.0.1:10200')}/health",
             "searxng": f"{os.getenv('SEARXNG_HOST', 'http://127.0.0.1:8888')}/healthz",
         }
 
@@ -322,6 +320,20 @@ class NousAgent:
                     services[name] = resp.status_code < 400
                 except Exception:
                     services[name] = False
+
+        # Piper speaks Wyoming over TCP (no HTTP /health) — check the port instead.
+        # Whisper runs in-process (lazy-loaded in main.py), so it has no service check.
+        import asyncio
+        from urllib.parse import urlparse
+        _p = os.getenv("PIPER_HOST", "")
+        if _p:
+            _u = urlparse(_p if "//" in _p else f"tcp://{_p}")
+            try:
+                _, _w = await asyncio.wait_for(asyncio.open_connection(_u.hostname, _u.port or 10200), 2.0)
+                _w.close()
+                services["piper"] = True
+            except Exception:
+                services["piper"] = False
 
         return StatusResponse(
             status="ok" if all(services.values()) else "degraded",

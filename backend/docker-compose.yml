@@ -34,7 +34,7 @@ services:
   # ── ChromaDB ──────────────────────────────────────────────────────────────────
   # CVE-2026-45829 (CVSS 10.0, unpatched): bind to 127.0.0.1 only — never expose externally.
   chromadb:
-    image: chromadb/chroma:latest
+    image: chromadb/chroma:0.5.23   # keep in step with chromadb client pin in requirements.txt
     container_name: nous-chromadb
     restart: unless-stopped
     environment:

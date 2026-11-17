@@ -149,9 +149,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-from auth import auth_router
-app.include_router(auth_router)
-
 # CORS: allow only the Nous web interface and mobile app origins
 # In production, replace with your actual Tailscale hostnames / IPs
 _ALLOWED_ORIGINS = [
@@ -221,6 +218,44 @@ async def chat(
     log.info("chat.response", user=user, confidence=response.confidence)
     return response
 
+async def _piper_tts(piper_host: str, text: str) -> str:
+    """Synthesise `text` via a Wyoming Piper server. Returns a WAV data URI."""
+    import asyncio
+    import base64
+    import io
+    import wave
+    from urllib.parse import urlparse
+
+    from wyoming.audio import AudioChunk
+    from wyoming.client import AsyncTcpClient
+    from wyoming.tts import Synthesize
+
+    u = urlparse(piper_host if "//" in piper_host else f"tcp://{piper_host}")
+    host, port = u.hostname or "127.0.0.1", u.port or 10200
+
+    pcm, fmt = bytearray(), None
+    async with AsyncTcpClient(host, port) as client:
+        await client.write_event(Synthesize(text=text).event())
+        while True:
+            event = await asyncio.wait_for(client.read_event(), timeout=30)
+            if event is None:
+                break
+            if AudioChunk.is_type(event.type):
+                chunk = AudioChunk.from_event(event)
+                fmt = fmt or (chunk.rate, chunk.width, chunk.channels)
+                pcm.extend(chunk.audio)
+            elif event.type == "audio-stop":
+                break
+    if not pcm or fmt is None:
+        raise RuntimeError("Piper returned no audio")
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setframerate(fmt[0])
+        w.setsampwidth(fmt[1])
+        w.setnchannels(fmt[2])
+        w.writeframes(bytes(pcm))
+    return "data:audio/wav;base64," + base64.b64encode(buf.getvalue()).decode()
 
 # ── Voice ──────────────────────────────────────────────────────────────────────
 @app.post("/voice", response_model=VoiceResponse, tags=["interaction"])
@@ -231,7 +266,7 @@ async def voice(
 ):
     """
     Accepts audio (multipart) → Faster-Whisper STT → agent → text response.
-    TTS (Piper) not wired up yet; audio_url is always null in this build.
+    Piper TTS (Wyoming protocol) synthesises the reply; audio_url is null if Piper is down.
     """
     if agent is None or agent.agent is None:
         raise HTTPException(status_code=503, detail="Agent not ready")
@@ -269,29 +304,16 @@ async def voice(
         log.error("voice.agent_error", error=str(exc))
         raise HTTPException(status_code=503, detail="Agent error") from exc
 
-    # ── Piper TTS (optional) ──────────────────────────────────────────────────
-    # If PIPER_HOST is set and reachable, synthesise the response text to audio.
-    # Returns a data URI the client can play directly. Fails gracefully — if
-    # Piper is down, audio_url is null and the text response is still returned.
+    # ── Piper TTS (optional, Wyoming protocol) ────────────────────────────────
+    # rhasspy/wyoming-piper speaks Wyoming over raw TCP (no HTTP API), so use the
+    # wyoming client. Returns a WAV data URI. Fails gracefully: if Piper is down,
+    # audio_url is null and the text response is still returned.
     audio_url: str | None = None
     piper_host = os.getenv("PIPER_HOST", "")
     if piper_host and chat_response.response:
         try:
-            import base64 as _b64
-            import httpx as _httpx
-            async with _httpx.AsyncClient() as _client:
-                _r = await _client.post(
-                    f"{piper_host}/api/tts",
-                    content=chat_response.response.encode(),
-                    headers={"Content-Type": "text/plain"},
-                    timeout=30,
-                )
-            if _r.status_code == 200:
-                _b64_audio = _b64.b64encode(_r.content).decode()
-                audio_url = f"data:audio/wav;base64,{_b64_audio}"
-                log.info("voice.tts_ok", user=user, audio_bytes=len(_r.content))
-            else:
-                log.warning("voice.tts_failed", status=_r.status_code)
+            audio_url = await _piper_tts(piper_host, chat_response.response)
+            log.info("voice.tts_ok", user=user)
         except Exception as _exc:
             log.warning("voice.tts_unavailable", error=str(_exc))
 

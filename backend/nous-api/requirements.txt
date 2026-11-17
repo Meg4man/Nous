@@ -33,6 +33,9 @@ httpx>=0.27.0,<0.28                    # async-first, used for HA / SearXNG / Wh
 pydantic>=2.9.0,<3.0                   # already a FastAPI dep; explicit for clarity
 bleach>=6.1.0,<7.0                     # HTML/script sanitisation on text inputs
 
+# ── Piper TTS client (Wyoming protocol) ────────────────────────────────────────
+wyoming>=1.5.4,<2.0
+
 # ── Background tasks ──────────────────────────────────────────────────────────
 apscheduler>=3.10.4,<4.0               # proactive worker cron jobs
 
