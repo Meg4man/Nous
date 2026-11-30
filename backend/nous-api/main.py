@@ -28,7 +28,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from agent import NousAgent
 from auth import auth_router, get_current_user, verify_api_key
-from proactive import ProactiveWorker
+from modes import get_engine
+from proactive import ProactiveWorker, get_scheduler
 from schemas import (
     ChatRequest,
     ChatResponse,
@@ -113,6 +114,7 @@ def _assert_tailscale_interface() -> None:
 # ── Application lifespan ───────────────────────────────────────────────────────
 agent: NousAgent | None = None
 proactive_worker: ProactiveWorker | None = None
+modes_engine = get_engine()
 
 
 @asynccontextmanager
@@ -128,6 +130,11 @@ async def lifespan(app: FastAPI):
     log.info("startup.starting_proactive_worker")
     proactive_worker = ProactiveWorker(agent=agent)
     await proactive_worker.start()
+
+    log.info("startup.loading_modes")
+    modes_engine.agent = agent
+    modes_engine.load()
+    modes_engine.register_routines(get_scheduler())
 
     log.info("startup.ready", host=BIND_HOST, port=BIND_PORT)
     yield
@@ -424,6 +431,95 @@ async def memory_write(
     """Write a fact or interaction to Nous memory."""
     log.info("memory.write", user=user, content_len=len(request.content))
     return await agent.memory_write(content=request.content, metadata=request.metadata)
+
+
+# ── Modes, routines & events ───────────────────────────────────────────────────
+def _modes_http(exc: Exception) -> HTTPException:
+    if isinstance(exc, LookupError):
+        return HTTPException(status_code=404, detail=str(exc.args[0]) if exc.args else "Not found")
+    return HTTPException(status_code=422, detail=str(exc)[:500])
+
+
+@app.get("/modes", tags=["modes"])
+async def modes_snapshot(user: str = Depends(authenticated)):
+    """Configured modes and routines, the active mode, and any config files that failed to load."""
+    return modes_engine.snapshot()
+
+
+@app.post("/modes/deactivate", tags=["modes"])
+async def modes_deactivate(user: str = Depends(authenticated)):
+    log.info("modes.deactivate_request", user=user)
+    return await modes_engine.deactivate_mode(source=f"api:{user}")
+
+
+@app.post("/modes/{name}/activate", tags=["modes"])
+async def modes_activate(name: str, user: str = Depends(authenticated)):
+    log.info("modes.activate_request", user=user, mode=name)
+    try:
+        return await modes_engine.activate_mode(name, source=f"api:{user}")
+    except (LookupError, ValueError) as exc:
+        raise _modes_http(exc) from exc
+
+
+@app.post("/routines/{name}/run", tags=["modes"])
+async def routines_run(name: str, user: str = Depends(authenticated)):
+    """Run a routine now, ignoring its enabled flag, cooldown and DnD."""
+    log.info("routines.run_request", user=user, routine=name)
+    try:
+        return await modes_engine.run_routine(name, source=f"api:{user}", force=True)
+    except (LookupError, ValueError) as exc:
+        raise _modes_http(exc) from exc
+
+
+@app.post("/events/{event}", tags=["modes"])
+async def events_fire(event: str, user: str = Depends(authenticated)):
+    """
+    Fire an event (e.g. presence_arrived). Home Assistant automations or the ESP32 satellite
+    POST here; every enabled routine triggered by that event runs, honouring cooldown and DnD.
+    """
+    log.info("events.fired", user=user, event_name=event)
+    try:
+        return {"event": event, "routines": await modes_engine.fire_event(event, source=user)}
+    except ValueError as exc:
+        raise _modes_http(exc) from exc
+
+
+@app.get("/outbox", tags=["modes"])
+async def outbox(user: str = Depends(authenticated)):
+    """The last 50 things Nous 'said' via modes/routines — for a speaker or the app to pick up."""
+    return {"messages": list(modes_engine.outbox)}
+
+
+@app.get("/proposals", tags=["modes"])
+async def proposals_list(user: str = Depends(authenticated)):
+    """Modes/routines Nous has drafted. Inert until approved."""
+    return {"proposals": modes_engine.list_proposals()}
+
+
+@app.post("/proposals/{proposal_id}/approve", tags=["modes"])
+async def proposals_approve(proposal_id: str, user: str = Depends(authenticated)):
+    log.info("proposals.approve", user=user, proposal=proposal_id)
+    try:
+        return modes_engine.approve(proposal_id)
+    except (LookupError, ValueError) as exc:
+        raise _modes_http(exc) from exc
+
+
+@app.post("/proposals/{proposal_id}/reject", tags=["modes"])
+async def proposals_reject(proposal_id: str, user: str = Depends(authenticated)):
+    log.info("proposals.reject", user=user, proposal=proposal_id)
+    try:
+        return modes_engine.reject(proposal_id)
+    except (LookupError, ValueError) as exc:
+        raise _modes_http(exc) from exc
+
+
+@app.post("/config/reload", tags=["modes"])
+async def config_reload(user: str = Depends(authenticated)):
+    """Re-read config/modes and config/routines after editing files by hand."""
+    modes_engine.load()
+    modes_engine.register_routines(get_scheduler())
+    return modes_engine.snapshot()
 
 
 # ── WebSocket stream ───────────────────────────────────────────────────────────

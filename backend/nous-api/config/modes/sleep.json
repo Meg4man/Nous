@@ -1,0 +1,15 @@
+{
+  "name": "sleep",
+  "description": "Lights off, phone on alarms-only DnD.",
+  "dnd": true,
+  "on_activate": [
+    {"type": "ha_service", "domain": "light", "service": "turn_off", "entity_id": ["light.living_room", "light.desk"]},
+    {"type": "ha_service", "domain": "notify", "service": "mobile_app_phone",
+     "data": {"message": "command_dnd", "data": {"command": "alarms_only"}}},
+    {"type": "say", "text": "Good night."}
+  ],
+  "on_deactivate": [
+    {"type": "ha_service", "domain": "notify", "service": "mobile_app_phone",
+     "data": {"message": "command_dnd", "data": {"command": "off"}}}
+  ]
+}

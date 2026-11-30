@@ -8,3 +8,4 @@ build/
 .pytest_cache/
 .env.example
 .env.test
+nous-api/config/proposed/

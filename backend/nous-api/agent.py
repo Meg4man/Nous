@@ -28,6 +28,12 @@ from schemas import ChatResponse, StatusResponse
 from tools.homeassistant import ha_call_service, ha_get_states
 from tools.laptop import laptop_tool
 from tools.memory import memory_query_tool, memory_write_tool
+from tools.modes_tools import (
+    activate_mode,
+    deactivate_mode,
+    list_modes_and_routines,
+    propose_mode_or_routine,
+)
 from tools.search import searxng_search
 from tools.vision import analyse_image, detect_presence
 
@@ -47,6 +53,8 @@ Your capabilities:
 - Analyse images and detect presence via Moondream / DeepFace
 - Read and write to your memory (ChromaDB + pgvector)
 - Control the user's laptop (with explicit confirmation)
+- Switch modes (focus, sleep, ...) and run routines. You may PROPOSE new modes or
+  routines, but they only take effect once the user approves them — say so
 
 Principles:
 - Never act on ambiguous intent — ask for clarification first
@@ -141,6 +149,10 @@ class NousAgent:
                 analyse_image,
                 detect_presence,
                 laptop_tool,
+                list_modes_and_routines,
+                activate_mode,
+                deactivate_mode,
+                propose_mode_or_routine,
             ]
 
         self.agent = create_react_agent(

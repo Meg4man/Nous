@@ -36,6 +36,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 from hallucination import check_response, sanitise_input
+from modes import get_engine
 from schemas import ProactiveSuggestion
 from tools.memory import _embed, write_memory
 
@@ -283,6 +284,10 @@ async def pattern_scan_job() -> None:
     Runs every PROACTIVE_SCAN_INTERVAL_MINUTES minutes.
     Looks for time-of-day patterns and generates suggestions.
     """
+    if get_engine().dnd_active():
+        log.info("proactive.scan_skipped", reason="dnd mode active")
+        return
+
     log.info("proactive.scan_start")
 
     now = datetime.now(tz=UTC)

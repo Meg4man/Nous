@@ -34,6 +34,17 @@ The orchestration brain for Nous. A FastAPI service that ties together the LLM, 
 | GET | `/memory` | JWT / API key | Semantic memory query |
 | POST | `/memory` | JWT / API key | Write to memory |
 | WS | `/stream` | JWT via `?token=` | Streaming chat |
+| GET | `/modes` | JWT / API key | Modes, routines, active mode, config errors |
+| POST | `/modes/{name}/activate` | JWT / API key | Activate a mode |
+| POST | `/modes/deactivate` | JWT / API key | Deactivate the active mode |
+| POST | `/routines/{name}/run` | JWT / API key | Run a routine now |
+| POST | `/events/{event}` | JWT / API key | Fire an event (e.g. `presence_arrived`) |
+| GET | `/outbox` | JWT / API key | What Nous said via modes/routines (last 50) |
+| GET | `/proposals` | JWT / API key | Modes/routines Nous drafted, awaiting approval |
+| POST | `/proposals/{id}/approve` · `/reject` | JWT / API key | Approve or discard a draft |
+| POST | `/config/reload` | JWT / API key | Re-read config files after editing |
+
+Modes and routines are plain JSON files — see [`nous-api/config/README.md`](nous-api/config/README.md).
 
 Swagger UI available at `/docs` when running locally.
 

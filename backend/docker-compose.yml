@@ -151,6 +151,8 @@ services:
       SEARXNG_HOST: http://searxng:8080
       DEEPFACE_HOST: http://deepface:5000
       PIPER_HOST: http://piper:10200
+    volumes:
+      - ./nous-api/config:/app/config      # modes & routines — edit on the host, POST /config/reload
     extra_hosts:
       - "host-gateway:host-gateway"        # resolves to the Docker host IP
     ports:

@@ -1,0 +1,11 @@
+{
+  "name": "daily-news",
+  "description": "A short spoken news bulletin every morning, like a radio host.",
+  "enabled": false,
+  "trigger": {"type": "time", "at": "08:00"},
+  "cooldown_minutes": 600,
+  "skip_if_dnd": true,
+  "actions": [
+    {"type": "agent_prompt", "prompt": "Search the web for today's ({date}) top five news headlines and read them to me like a short radio bulletin. Plain spoken sentences, no markdown, no lists, under 120 words."}
+  ]
+}

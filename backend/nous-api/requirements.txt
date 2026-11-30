@@ -39,6 +39,9 @@ wyoming>=1.5.4,<2.0
 # ── Background tasks ──────────────────────────────────────────────────────────
 apscheduler>=3.10.4,<4.0               # proactive worker cron jobs
 
+# ── Timezone data (modes/routines schedule in local time; slim images may lack tzdata) ──
+tzdata>=2024.1
+
 # ── Logging / audit ───────────────────────────────────────────────────────────
 structlog>=24.4.0,<25.0                # structured JSON audit logs
 

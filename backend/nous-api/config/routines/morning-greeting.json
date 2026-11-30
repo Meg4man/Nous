@@ -1,0 +1,11 @@
+{
+  "name": "morning-greeting",
+  "description": "Greets you when you walk in, at most once every 12 hours. Fire it with POST /events/presence_arrived.",
+  "enabled": false,
+  "trigger": {"type": "event", "event": "presence_arrived"},
+  "cooldown_minutes": 720,
+  "skip_if_dnd": true,
+  "actions": [
+    {"type": "agent_prompt", "prompt": "It is {weekday}, {time}. Greet me in one short, warm sentence. Do not use any tools."}
+  ]
+}
